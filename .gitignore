@@ -4,6 +4,7 @@ code/data/
 code/gedi_footprints.csv
 code/gedi_footprints_alltime.csv
 *.pkl
+code/s1_cache.npz
 
 # ===== 运行产物 / 临时文件 =====
 code/batch_progress.txt
