@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>林证 ForestProof · EUDR 合规核验</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#f5f7f8; --card:#fff; --ink:#10231f; --muted:#64748b;
+          --line:#e2e8f0; --teal:#0f766e; --teal2:#14b8a6;
+          --red:#dc2626; --amber:#d97706; --green:#16a34a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { height:60px; background:#fff; border-bottom:1px solid var(--line);
+           display:flex; align-items:center; gap:12px; padding:0 22px; }
+  .logo { width:28px; height:28px; border-radius:8px;
+          background:linear-gradient(135deg,#0f766e,#14b8a6); }
+  .brand { font-weight:750; font-size:16px; }
+  .brand small { font-weight:500; color:var(--muted); font-size:12px; margin-left:8px; }
+  .spacer { flex:1; }
+  .pill { font-size:12px; color:#0f766e; background:#ccfbf1; padding:5px 10px; border-radius:999px; }
+  main { display:flex; height:calc(100vh - 60px); }
+  #map { flex:1; }
+  aside { width:440px; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          box-shadow:0 1px 2px rgba(16,35,31,.04); padding:15px 16px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted);
+       margin:0 0 10px; font-weight:650; }
+  .drop { border:1.5px dashed #cbd5e1; border-radius:10px; padding:18px; text-align:center;
+          color:var(--muted); font-size:13px; cursor:pointer; }
+  .drop:hover { border-color:var(--teal2); background:#f0fdfa; }
+  .drop b { color:var(--teal); }
+  .btns { display:flex; gap:8px; margin-top:10px; }
+  button { border:1px solid var(--line); background:#fff; border-radius:8px; padding:9px 12px;
+           font-size:12.5px; cursor:pointer; color:var(--ink); }
+  button:hover { border-color:#94a3b8; }
+  .primary { background:var(--teal); border-color:var(--teal); color:#fff; font-weight:650; }
+  .primary:hover { background:#115e59; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .stat { background:#f8fafc; border:1px solid var(--line); border-radius:9px; padding:10px; }
+  .stat b { display:block; font-size:20px; }
+  .stat span { font-size:11px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:11px; position:sticky; top:0; background:#fff; }
+  .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:700; }
+  .b-high { background:#fef2f2; color:#b91c1c; }
+  .b-med { background:#fffbeb; color:#b45309; }
+  .b-low { background:#f0fdf4; color:#15803d; }
+  .b-na { background:#f1f5f9; color:#475569; }
+  .b-gap { background:#1e293b; color:#e2e8f0; }
+  .row { display:flex; justify-content:space-between; font-size:12.5px; padding:6px 0; }
+  .row + .row { border-top:1px dashed var(--line); }
+  .row span:first-child { color:var(--muted); }
+  .hidden { display:none; }
+  .loading { font-size:12.5px; color:var(--muted); margin-top:8px; }
+  .warn { font-size:11.5px; color:#92400e; background:#fffbeb; border:1px solid #fde68a;
+          border-radius:8px; padding:8px 10px; line-height:1.6; }
+  .leaflet-popup-content { font-size:12px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"></div>
+  <div class="brand">林证 ForestProof <small>EUDR 供应链毁林核验</small></div>
+  <div class="spacer"></div>
+  <div class="pill" id="dataset">Hansen GFC-2024 · EUDR 截止 2020-12-31</div>
+</header>
+
+<main>
+  <div id="map"></div>
+  <aside>
+    <div class="card">
+      <h2>1 · 导入供应商地块</h2>
+      <div class="drop" id="drop">
+        点击或拖入 CSV<br><b>plot_id, lat, lon, radius_m, commodity</b>
+      </div>
+      <input type="file" id="file" accept=".csv" class="hidden">
+      <div class="btns">
+        <button id="template">下载模板</button>
+        <button id="sample">载入示例</button>
+        <button id="run" class="primary" style="flex:1;">开始核验</button>
+      </div>
+      <div class="loading hidden" id="loading">正在读取 Hansen 30m 图层并核验…</div>
+      <div class="warn" style="margin-top:10px;">
+        半径默认 50m（约 0.79 ha）；EUDR 定义森林为 2020 年前树冠覆盖 ≥10%。<br>
+        首次核验某 10° 瓦片会自动缓存约 100MB/图层（30–90 秒），之后毫秒级。
+      </div>
+    </div>
+
+    <div class="card hidden" id="summary">
+      <h2>2 · 核验总览</h2>
+      <div class="grid3">
+        <div class="stat"><b id="n">0</b><span>地块</span></div>
+        <div class="stat"><b id="nh" style="color:var(--red)">0</b><span>高风险</span></div>
+        <div class="stat"><b id="nl" style="color:var(--green)">0</b><span>低风险</span></div>
+      </div>
+      <div style="margin-top:10px;">
+        <div class="row"><span>总面积</span><span id="area">—</span></div>
+        <div class="row"><span>2021 后损失</span><span id="loss">—</span></div>
+        <div class="row"><span>中风险 / 不适用 / 缺口</span><span id="nm">—</span></div>
+        <div class="row"><span>数据版本</span><span id="ds">—</span></div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="tablecard">
+      <h2>3 · 地块清单</h2>
+      <div style="max-height:320px;overflow:auto;">
+        <table>
+          <thead><tr><th>ID</th><th>风险</th><th>2020森林</th><th>损失 ha</th><th>说明</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="btns">
+        <button id="csv">导出 CSV</button>
+        <button id="report" class="primary" style="flex:1;">下载尽调报告</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="notes">
+      <h2>数据边界</h2>
+      <div class="warn" id="notebox"></div>
+    </div>
+  </aside>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('map', {zoomControl:true}).setView([24.6,100.6], 9);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:18, attribution:'© OpenStreetMap'
+}).addTo(map);
+
+let markers=[], last=null;
+const COLORS={high:'#dc2626',medium:'#d97706',low:'#16a34a',na:'#94a3b8',gap:'#1e293b'};
+
+function clearMarkers(){ markers.forEach(m=>map.removeLayer(m)); markers=[]; }
+
+function drawMarkers(res){
+  clearMarkers();
+  res.forEach(r=>{
+    const c=COLORS[r.risk]||'#64748b';
+    const m=L.circleMarker([r.lat,r.lon],{radius:9,color:'#fff',weight:2,fillColor:c,fillOpacity:.95})
+      .addTo(map);
+    const yrs=Object.entries(r.loss_years||{}).map(([y,n])=>`${y}: ${n}px`).join(' ')||'—';
+    m.bindPopup(`<b>${r.id}</b> · ${r.risk.toUpperCase()}<br>
+      2020 森林 ${r.forest_frac==null?'—':(r.forest_frac*100).toFixed(0)+'%'}<br>
+      2021+ 损失 ${r.loss_ha==null?'—':r.loss_ha.toFixed(2)+' ha'}<br>
+      缓冲带损失 ${r.buffer_loss_ha==null?'—':r.buffer_loss_ha.toFixed(2)+' ha'}<br>
+      损失年份 ${yrs}<br><span style="color:#64748b">${r.reason}</span>`);
+    m.on('click',()=>map.setView([r.lat,r.lon],14));
+    markers.push(m);
+  });
+  if(res.length){
+    const b=L.latLngBounds(res.map(r=>[r.lat,r.lon]));
+    map.fitBounds(b.pad(0.25), {maxZoom:13});
+  }
+}
+
+function parseCSV(text){
+  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());
+  if(lines.length<2) throw new Error('CSV 为空');
+  const head=lines[0].split(',').map(s=>s.trim().toLowerCase());
+  const idx=n=>head.indexOf(n);
+  const plots=[];
+  for(let i=1;i<lines.length;i++){
+    const c=lines[i].split(',').map(s=>s.trim());
+    const id=c[idx('plot_id')]||c[idx('id')]||('P'+i);
+    const lat=parseFloat(c[idx('lat')]), lon=parseFloat(c[idx('lon')]);
+    if(!isFinite(lat)||!isFinite(lon)) continue;
+    plots.push({id, lat, lon,
+      radius_m: parseFloat(c[idx('radius_m')])||50,
+      commodity: c[idx('commodity')]||''});
+  }
+  if(!plots.length) throw new Error('没有有效坐标');
+  return plots;
+}
+
+async function assess(plots){
+  const loading=document.getElementById('loading');
+  loading.classList.remove('hidden');
+  try{
+    const r=await fetch('/api/assess',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({plots})});
+    const d=await r.json();
+    if(d.error){ alert(d.error); return; }
+    last=d; paint(d);
+  }catch(e){ alert('核验失败：'+e); }
+  finally{ loading.classList.add('hidden'); }
+}
+
+function paint(d){
+  ['summary','tablecard','notes'].forEach(id=>document.getElementById(id).classList.remove('hidden'));
+  const s=d.summary;
+  document.getElementById('n').textContent=s.n;
+  document.getElementById('nh').textContent=s.high;
+  document.getElementById('nl').textContent=s.low;
+  document.getElementById('area').textContent=s.area_ha.toFixed(2)+' ha';
+  document.getElementById('loss').textContent=s.loss_ha.toFixed(2)+' ha';
+  document.getElementById('nm').textContent=`${s.medium} / ${s.na} / ${s.gap}`;
+  document.getElementById('ds').textContent=s.dataset;
+
+  document.getElementById('tbody').innerHTML=d.results.map(r=>{
+    const cls={high:'b-high',medium:'b-med',low:'b-low',na:'b-na',gap:'b-gap'}[r.risk]||'b-na';
+    const lab={high:'高',medium:'中',low:'低',na:'不适用',gap:'缺口'}[r.risk]||r.risk;
+    return `<tr data-id="${r.id}">
+      <td>${r.id}</td><td><span class="badge ${cls}">${lab}</span></td>
+      <td>${r.forest_frac==null?'—':(r.forest_frac*100).toFixed(0)+'%'}</td>
+      <td>${r.loss_ha==null?'—':r.loss_ha.toFixed(2)}</td>
+      <td style="color:#64748b">${r.reason}</td></tr>`;
+  }).join('');
+  document.querySelectorAll('#tbody tr').forEach(tr=>{
+    tr.onclick=()=>{
+      const r=d.results.find(x=>x.id===tr.dataset.id);
+      if(r) map.setView([r.lat,r.lon],14);
+    };
+  });
+  document.getElementById('notebox').innerHTML=
+    '• Hansen 为 30m 年度损失，2024 版；单像素可能造成地块内误报/漏报。<br>'+
+    '• 未接入保护地、原住民土地、合法毁林豁免与供应链追溯。<br>'+
+    '• 结果用于初筛，正式 EUDR 尽调声明需人工复核与文件证据。';
+  drawMarkers(d.results);
+}
+
+function download(name, text, type='text/csv;charset=utf-8'){
+  const blob=new Blob([text],{type});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click();
+}
+
+document.getElementById('drop').onclick=()=>document.getElementById('file').click();
+document.getElementById('file').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{ try{ const plots=parseCSV(rd.result); assess(plots); }
+                  catch(err){ alert(err.message); } };
+  rd.readAsText(f, 'utf-8');
+};
+document.getElementById('template').onclick=()=>download('eudr_template.csv',
+  'plot_id,lat,lon,radius_m,commodity\nP001,24.4986,100.1520,50,rubber\nP002,24.4802,100.9069,50,wood\n');
+document.getElementById('sample').onclick=()=>{
+  const plots=[
+    {id:'P001',lat:24.479375,lon:100.919625,radius_m:50,commodity:'rubber'},
+    {id:'P002',lat:24.381625,lon:100.187125,radius_m:50,commodity:'wood'},
+    {id:'P003',lat:24.420625,lon:100.859875,radius_m:50,commodity:'wood'},
+    {id:'P004',lat:24.397125,lon:100.790875,radius_m:50,commodity:'coffee'},
+    {id:'P005',lat:24.611625,lon:100.140875,radius_m:50,commodity:'rubber'},
+    {id:'P006',lat:24.900625,lon:100.074375,radius_m:50,commodity:'wood'},
+    {id:'P007',lat:24.600000,lon:100.500000,radius_m:50,commodity:'coffee'},
+    {id:'P008',lat:24.800000,lon:100.300000,radius_m:50,commodity:'rubber'}];
+  assess(plots);
+};
+document.getElementById('run').onclick=()=>{
+  const f=document.getElementById('file').files[0];
+  if(!f) return alert('请先选择 CSV，或点“载入示例”');
+  const rd=new FileReader();
+  rd.onload=()=>{ try{ assess(parseCSV(rd.result)); }catch(e){ alert(e.message); } };
+  rd.readAsText(f,'utf-8');
+};
+document.getElementById('csv').onclick=()=>{
+  if(!last) return;
+  const head='plot_id,lat,lon,risk,forest_frac,loss_ha,buffer_loss_ha,loss_years,reason\n';
+  const body=last.results.map(r=>[r.id,r.lat,r.lon,r.risk,r.forest_frac,r.loss_ha,
+    r.buffer_loss_ha,JSON.stringify(r.loss_years).replaceAll('"',''),r.reason]
+    .map(x=>`"${x??''}"`).join(',')).join('\n');
+  download('eudr_results.csv', head+body);
+};
+document.getElementById('report').onclick=()=>{
+  if(!last) return;
+  const s=last.summary;
+  const rows=last.results.map(r=>`<tr><td>${r.id}</td><td>${r.risk}</td>
+    <td>${r.forest_frac==null?'—':(r.forest_frac*100).toFixed(0)+'%'}</td>
+    <td>${r.loss_ha==null?'—':r.loss_ha.toFixed(2)}</td><td>${r.reason}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">
+  <title>EUDR 地块核验报告</title><style>body{font-family:system-ui,"Microsoft YaHei";max-width:800px;
+  margin:40px auto;color:#10231f;line-height:1.7}h1{font-size:22px}table{border-collapse:collapse;width:100%}
+  td,th{border-bottom:1px solid #e2e8f0;padding:6px 4px;font-size:13px;text-align:left}
+  th{color:#64748b}.k{color:#0f766e;font-weight:700}</style>
+  <h1>林证 ForestProof · EUDR 地块核验报告</h1>
+  <p>生成时间：${new Date().toLocaleString('zh-CN')}<br>
+  数据版本：${s.dataset} · 截止日 2020-12-31 · 森林阈值 10%</p>
+  <p>地块 <span class="k">${s.n}</span> 个，总面积 ${s.area_ha.toFixed(2)} ha，
+  高风险 <span class="k">${s.high}</span> 个，2021 年后损失 ${s.loss_ha.toFixed(2)} ha。</p>
+  <table><tr><th>ID</th><th>风险</th><th>2020 森林</th><th>损失 ha</th><th>说明</th></tr>${rows}</table>
+  <p style="color:#64748b;font-size:12px">本报告为卫星初筛，不替代 EUDR 正式尽职调查；需结合地块文件、
+  合法采伐许可与供应链证据人工复核。</p></html>`;
+  download('EUDR_地块核验报告.html', html, 'text/html;charset=utf-8');
+};
+
+fetch('/api/health').then(r=>r.json()).then(d=>{
+  document.getElementById('dataset').textContent=`${d.dataset} · EUDR 截止 2020-12-31`;
+}).catch(()=>{});
+</script>
+</body>
+</html>

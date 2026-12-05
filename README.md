@@ -1,6 +1,8 @@
 # 森林碳储量签发判据 · Forest Carbon Issuance Verdict
 
 > neXus Hackathon · Track 03 AI for Science（气候与地球科学 / 碳排放）
+>
+> **产品方向（2026-12 更新）**：EUDR 供应链毁林核验 MVP 见 [`app_eudr/`](app_eudr/README.md)，启动 `python -m uvicorn app_eudr.server:app --port 8100`。原碳储量判据保留为方法与引擎。
 
 **我们不生产更漂亮的碳储量图，我们判断一张碳储量图能不能拿去签发碳信用。**
 

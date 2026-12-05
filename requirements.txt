@@ -4,3 +4,7 @@ h5py
 rasterio
 scikit-learn
 pyproj
+scipy
+fastapi
+uvicorn
+matplotlib

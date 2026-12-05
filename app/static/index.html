@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>碳证据 · LULUCF 核验台</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#0f172a; --muted:#64748b;
+          --line:#e2e8f0; --teal:#0d9488; --teal-d:#0f766e;
+          --red:#dc2626; --green:#16a34a; --amber:#d97706; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { height:60px; background:#fff; border-bottom:1px solid var(--line);
+           display:flex; align-items:center; padding:0 22px; gap:14px; }
+  .logo { width:26px; height:26px; border-radius:8px;
+          background:linear-gradient(135deg,#0d9488,#065f46); }
+  .brand { font-weight:700; font-size:16px; letter-spacing:.2px; }
+  .brand small { font-weight:500; color:var(--muted); font-size:12px; margin-left:8px; }
+  .spacer { flex:1; }
+  .pill { font-size:12px; color:#0f766e; background:#ccfbf1; padding:5px 10px;
+          border-radius:999px; }
+  main { display:flex; gap:16px; padding:16px; height:calc(100vh - 60px); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px;
+          box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .mapcard { flex:1; position:relative; overflow:hidden; }
+  canvas { width:100%; height:100%; display:block; cursor:crosshair; }
+  .maptip { position:absolute; left:14px; top:14px; background:rgba(255,255,255,.92);
+            border:1px solid var(--line); border-radius:10px; padding:8px 11px;
+            font-size:12px; color:var(--muted); line-height:1.6; }
+  .ramp { width:150px; height:7px; border-radius:4px; margin:4px 0 2px;
+          background:linear-gradient(90deg,#dcfce7,#86efac,#4d7c0f,#a16207,#7f1d1d); }
+  .hint { position:absolute; left:14px; bottom:12px; background:rgba(15,23,42,.78);
+          color:#e2e8f0; font-size:12px; padding:6px 10px; border-radius:8px; }
+  .area { position:absolute; right:14px; top:14px; background:#fff; border:1px solid var(--line);
+          border-radius:10px; padding:8px 12px; font-size:12px; }
+  .area b { font-size:15px; }
+  aside { width:410px; overflow:auto; display:flex; flex-direction:column; gap:14px; }
+  .pad { padding:16px 18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em;
+       color:var(--muted); margin:0 0 12px; font-weight:600; }
+  .row { display:flex; justify-content:space-between; align-items:center;
+         font-size:13px; padding:7px 0; }
+  .row + .row { border-top:1px dashed var(--line); }
+  .row span:first-child { color:var(--muted); }
+  .field { margin:12px 0; }
+  .field label { display:block; font-size:12.5px; color:var(--muted); margin-bottom:6px; }
+  input[type=number] { width:100%; padding:10px 12px; border:1px solid var(--line);
+                       border-radius:9px; font-size:15px; color:var(--ink); }
+  input[type=range] { width:100%; accent-color:var(--teal); }
+  .btns { display:flex; gap:8px; }
+  button { border:1px solid var(--line); background:#fff; color:var(--ink);
+           border-radius:9px; padding:9px 12px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:#cbd5e1; }
+  button.primary { background:var(--teal); border-color:var(--teal); color:#fff;
+                   font-weight:600; width:100%; padding:12px; font-size:14px; }
+  button.primary:hover { background:var(--teal-d); }
+  .verdict { border-radius:11px; padding:12px 14px; font-weight:700; font-size:15px;
+             display:flex; align-items:center; gap:8px; }
+  .v-red { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+  .v-green { background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; }
+  .v-amber { background:#fffbeb; color:#b45309; border:1px solid #fde68a; }
+  .v-gray { background:#f8fafc; color:#475569; border:1px solid var(--line); }
+  .big { font-size:38px; font-weight:700; line-height:1.05; margin:12px 0 2px; }
+  .big small { font-size:14px; color:var(--muted); font-weight:500; margin-left:6px; }
+  .ci { font-size:13px; color:var(--muted); }
+  .quote { background:#f0fdfa; border:1px solid #99f6e4; border-radius:11px;
+           padding:12px 14px; font-size:13px; line-height:1.75; }
+  .quote b { font-size:18px; color:#0f766e; }
+  .bars { display:flex; align-items:flex-end; gap:8px; height:70px; margin-top:8px; }
+  .bar { flex:1; background:#99f6e4; border-radius:5px 5px 0 0; position:relative; min-height:2px; }
+  .bar span { position:absolute; top:-17px; left:0; right:0; text-align:center;
+              font-size:10px; color:var(--muted); }
+  .years { display:flex; gap:8px; font-size:10px; color:var(--muted); margin-top:3px; }
+  .years div { flex:1; text-align:center; }
+  .warn { font-size:11.5px; color:#92400e; background:#fffbeb; border:1px solid #fde68a;
+          border-radius:9px; padding:9px 11px; line-height:1.65; }
+  .hidden { display:none; }
+  .loading { font-size:12px; color:var(--muted); }
+  footer { font-size:11px; color:var(--muted); padding:0 18px 14px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"></div>
+  <div class="brand">碳证据 <small>Carbon Evidence · LULUCF 核验台</small></div>
+  <div class="spacer"></div>
+  <div class="pill" id="status">AOI · 云南 1°×1°</div>
+</header>
+
+<main>
+  <section class="card mapcard">
+    <canvas id="map"></canvas>
+    <div class="maptip">
+      预测地上生物量 Mg/ha
+      <div class="ramp"></div>
+      <div style="display:flex;justify-content:space-between;width:150px;">
+        <span>0</span><span>120</span><span>240+</span></div>
+    </div>
+    <div class="area">项目面积 <b id="area">—</b> km²</div>
+    <div class="hint">在图上拖拽框选项目边界 · 默认全 AOI</div>
+  </section>
+
+  <aside>
+    <div class="card pad">
+      <h2>核验输入</h2>
+      <div class="field">
+        <label>申报碳储量（Mt CO₂e）</label>
+        <input id="declared" type="number" value="100" min="0" step="0.1">
+      </div>
+      <div class="field">
+        <label>容忍度 <b id="tolv">10%</b></label>
+        <input id="tol" type="range" min="5" max="20" step="1" value="10">
+      </div>
+      <div class="btns" style="margin-bottom:10px;">
+        <button id="full">全选 AOI</button>
+        <button id="clear">清除选择</button>
+      </div>
+      <button class="primary" id="run">开始核验</button>
+      <div class="loading hidden" id="loading" style="margin-top:8px;">计算中…</div>
+    </div>
+
+    <div class="card pad hidden" id="result">
+      <h2>核验结论</h2>
+      <div id="verdict" class="verdict v-gray">等待核验</div>
+      <div class="big"><span id="stock">—</span><small>Mt CO₂e</small></div>
+      <div class="ci" id="ci">—</div>
+      <div style="margin-top:10px;">
+        <div class="row"><span>生物量均值</span><span id="agb">—</span></div>
+        <div class="row"><span>相对半宽</span><span id="rel">—</span></div>
+        <div class="row"><span>轨道 / 足迹</span><span id="evid">—</span></div>
+        <div class="row"><span>申报 90% 下界</span><span id="req">—</span></div>
+        <div class="row"><span>缺口</span><span id="gap">—</span></div>
+      </div>
+    </div>
+
+    <div class="card pad hidden" id="plots">
+      <h2>采样报价</h2>
+      <div class="quote" id="quote">—</div>
+      <div class="row" style="margin-top:8px;"><span>目标容忍度</span><span id="ptol">—</span></div>
+      <div class="row"><span>预算（750 美元/块）</span><span id="cost">—</span></div>
+    </div>
+
+    <div class="card pad hidden" id="emis">
+      <h2>同期损失排放（2019–2023）</h2>
+      <div class="row"><span>排放估计</span><span id="emtot">—</span></div>
+      <div class="row"><span>损失面积</span><span id="emloss">—</span></div>
+      <div class="bars" id="bars"></div>
+      <div class="years" id="years"></div>
+    </div>
+
+    <div class="card pad hidden" id="warns">
+      <h2>边界与提示</h2>
+      <div class="warn" id="warnbox"></div>
+      <button id="report" style="margin-top:12px;width:100%;">下载核验报告</button>
+    </div>
+
+    <footer>
+      数据：GEDI L4A v3 · Sentinel-2 L2A · Hansen GFC-2023 · 克里金设计。
+      本页是核验工具，不构成碳信用签发承诺。
+    </footer>
+  </aside>
+</main>
+
+<script>
+const state = { meta:null, grid:null, bbox:null, res:null, drag:null };
+const cv = document.getElementById('map'), ctx = cv.getContext('2d');
+let W=0, H=0, base=null, dpr=window.devicePixelRatio||1;
+
+function color(v){
+  if(v===null||v===undefined||Number.isNaN(v)) return '#eef2f5';
+  const stops=[[0,'#dcfce7'],[40,'#86efac'],[80,'#4d7c0f'],[120,'#a16207'],[160,'#b45309'],[220,'#7f1d1d']];
+  let a=stops[0],c=stops[stops.length-1];
+  for(let i=0;i<stops.length-1;i++){ if(v>=stops[i][0]&&v<=stops[i+1][0]){a=stops[i];c=stops[i+1];break;} }
+  const t=Math.max(0,Math.min(1,(v-a[0])/((c[0]-a[0])||1)));
+  const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const A=p(a[1]),C=p(c[1]);
+  return `rgb(${Math.round(A[0]+(C[0]-A[0])*t)},${Math.round(A[1]+(C[1]-A[1])*t)},${Math.round(A[2]+(C[2]-A[2])*t)})`;
+}
+
+function resize(){
+  W=cv.clientWidth; H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  base=document.createElement('canvas'); base.width=W*dpr; base.height=H*dpr;
+  const b=base.getContext('2d'); b.setTransform(dpr,0,0,dpr,0,0);
+  if(state.meta) drawBase(b);
+  render();
+}
+
+function drawBase(g){
+  const M=state.meta, cw=W/M.nx, ch=H/M.ny;
+  for(let r=0;r<M.ny;r++) for(let c=0;c<M.nx;c++){
+    g.fillStyle=color(state.grid[r*M.nx+c]);
+    g.fillRect(c*cw,r*ch,Math.ceil(cw),Math.ceil(ch));
+  }
+  g.strokeStyle='#cbd5e1'; g.lineWidth=1; g.strokeRect(.5,.5,W-1,H-1);
+}
+
+function bboxPx(b){
+  const M=state.meta;
+  return [ (b[0]-M.lon0)/(M.lon1-M.lon0)*W,
+           (M.lat1-b[3])/(M.lat1-M.lat0)*H,
+           (b[2]-M.lon0)/(M.lon1-M.lon0)*W,
+           (M.lat1-b[1])/(M.lat1-M.lat0)*H ];
+}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  if(base) ctx.drawImage(base,0,0,W,H);
+  if(state.bbox){
+    const [x0,y0,x1,y1]=bboxPx(state.bbox);
+    ctx.fillStyle='rgba(15,23,42,.28)';
+    ctx.fillRect(0,0,W,y0); ctx.fillRect(0,y1,W,H-y0-(y1-y0));
+    ctx.fillRect(0,y0,x0,y1-y0); ctx.fillRect(x1,y0,W-x1,y1-y0);
+    ctx.strokeStyle='#0d9488'; ctx.lineWidth=2.5; ctx.strokeRect(x0,y0,x1-x0,y1-y0);
+  }
+}
+
+function areaOf(b){
+  const lat=(b[1]+b[3])/2;
+  return Math.abs(b[2]-b[0])*111.32*Math.cos(lat*Math.PI/180)*Math.abs(b[3]-b[1])*110.57;
+}
+
+function pxToLonLat(px,py){
+  const M=state.meta;
+  return [ M.lon0+px/W*(M.lon1-M.lon0), M.lat1-py/H*(M.lat1-M.lat0) ];
+}
+
+cv.addEventListener('mousedown',e=>{
+  const r=cv.getBoundingClientRect();
+  state.drag=[e.clientX-r.left,e.clientY-r.top];
+});
+cv.addEventListener('mousemove',e=>{
+  if(!state.drag) return;
+  const r=cv.getBoundingClientRect();
+  const x=Math.max(0,Math.min(W,e.clientX-r.left)), y=Math.max(0,Math.min(H,e.clientY-r.top));
+  const [x0,y0]=state.drag;
+  const [lo0,la0]=pxToLonLat(x0,y0), [lo1,la1]=pxToLonLat(x,y);
+  state.bbox=[Math.min(lo0,lo1),Math.min(la0,la1),Math.max(lo0,lo1),Math.max(la0,la1)];
+  document.getElementById('area').textContent=areaOf(state.bbox).toFixed(0);
+  render();
+});
+window.addEventListener('mouseup',()=>{ state.drag=null; });
+
+document.getElementById('full').onclick=()=>{
+  const M=state.meta;
+  state.bbox=[M.lon0,M.lat0,M.lon1,M.lat1];
+  document.getElementById('area').textContent=areaOf(state.bbox).toFixed(0);
+  render(); assess();
+};
+document.getElementById('clear').onclick=()=>{
+  state.bbox=null; document.getElementById('area').textContent='—'; render();
+};
+document.getElementById('tol').oninput=e=>{
+  document.getElementById('tolv').textContent=e.target.value+'%';
+};
+
+async function assess(){
+  if(!state.bbox) return;
+  const loading=document.getElementById('loading');
+  loading.classList.remove('hidden');
+  try{
+    const r=await fetch('/api/assess',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({bbox:state.bbox,
+        declared_mt:+document.getElementById('declared').value||0,
+        tolerance:(+document.getElementById('tol').value)/100})});
+    const d=await r.json();
+    if(d.error){ alert(d.error); return; }
+    state.res=d; paint(d);
+  }catch(err){ alert('核验失败：'+err); }
+  finally{ loading.classList.add('hidden'); }
+}
+
+function paint(d){
+  ['result','plots','emis','warns'].forEach(id=>document.getElementById(id).classList.remove('hidden'));
+  const v=document.getElementById('verdict');
+  const map={can:['v-green','✓ 可签发'],cannot:['v-red','✕ 不能签发'],
+             insufficient:['v-amber','! 证据不足'],no_declared:['v-gray','待输入申报量']};
+  const [cls,txt]=map[d.verdict]||map.no_declared;
+  v.className='verdict '+cls; v.textContent=txt;
+  document.getElementById('stock').textContent=d.stock_mt.toFixed(2);
+  document.getElementById('ci').textContent=d.stock_lo==null?'区间不可估计':
+    `95% 区间 [${d.stock_lo.toFixed(2)}, ${d.stock_hi.toFixed(2)}] Mt · 面积 ${d.area_km2} km²`;
+  document.getElementById('agb').textContent=d.biomass_mean+' Mg/ha';
+  document.getElementById('rel').textContent=d.rel_halfwidth==null?'—':'±'+(d.rel_halfwidth*100).toFixed(1)+'%';
+  document.getElementById('evid').textContent=d.tracks+' / '+d.footprints;
+  document.getElementById('req').textContent=d.required_lower==null?'—':d.required_lower.toFixed(2)+' Mt';
+  document.getElementById('gap').textContent=d.gap_mt==null?'—':d.gap_mt.toFixed(2)+' Mt';
+
+  const q=document.getElementById('quote');
+  const p=d.plots;
+  if(p.recommended==null){
+    q.innerHTML='<b>&gt;400</b> 块样地（超出当前设计上限，需扩展设计）';
+  }else{
+    q.innerHTML=`补 <b>${p.recommended}</b> 块独立样地可到 ±${(p.target_tol*100).toFixed(0)}%<br>
+      <span style="color:#64748b">仅样地 ${p.plot_only??'—'} 块 · 叠加 GEDI ${p.combined??'—'} 块</span>`;
+  }
+  document.getElementById('ptol').textContent='±'+(p.target_tol*100).toFixed(0)+'%';
+  document.getElementById('cost').textContent=p.cost_usd==null?'—':'$'+p.cost_usd.toLocaleString();
+
+  const e=d.emissions;
+  document.getElementById('emtot').textContent=`${e.total_mt.toFixed(3)} Mt（95% ${e.lo.toFixed(3)}–${e.hi.toFixed(3)}）`;
+  document.getElementById('emloss').textContent=e.loss_km2.toFixed(2)+' km²';
+  const mx=Math.max(...e.by_year.map(x=>x.mt),0.001);
+  document.getElementById('bars').innerHTML=e.by_year.map(x=>
+    `<div class="bar" style="height:${Math.max(3,x.mt/mx*100)}%"><span>${x.mt.toFixed(3)}</span></div>`).join('');
+  document.getElementById('years').innerHTML=e.by_year.map(x=>`<div>${x.year}</div>`).join('');
+
+  document.getElementById('warnbox').innerHTML=d.warnings.map(w=>'• '+w).join('<br>');
+}
+
+document.getElementById('run').onclick=assess;
+document.getElementById('report').onclick=()=>{
+  const d=state.res; if(!d) return;
+  const html=`<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">
+  <title>碳证据核验报告</title><style>body{font-family:system-ui,"Microsoft YaHei";max-width:760px;
+  margin:40px auto;line-height:1.7;color:#0f172a}h1{font-size:22px}table{border-collapse:collapse;width:100%}
+  td{border-bottom:1px solid #e2e8f0;padding:7px 4px;font-size:14px}td:first-child{color:#64748b;width:38%}</style>
+  <h1>碳证据 · LULUCF 核验报告</h1>
+  <p>生成时间：${new Date().toLocaleString('zh-CN')}<br>项目边界：${d.bbox.map(x=>x.toFixed(3)).join(', ')}
+  · 面积 ${d.area_km2} km²</p>
+  <table>
+  <tr><td>核验结论</td><td><b>${{can:'可签发',cannot:'不能签发',insufficient:'证据不足',no_declared:'未填申报量'}[d.verdict]}</b></td></tr>
+  <tr><td>碳储量估计</td><td><b>${d.stock_mt.toFixed(2)} Mt CO₂e</b></td></tr>
+  <tr><td>95% 区间</td><td>${d.stock_lo==null?'不可估计':`[${d.stock_lo.toFixed(2)}, ${d.stock_hi.toFixed(2)}] Mt`}</td></tr>
+  <tr><td>生物量均值</td><td>${d.biomass_mean} Mg/ha</td></tr>
+  <tr><td>相对半宽</td><td>${d.rel_halfwidth==null?'—':(d.rel_halfwidth*100).toFixed(1)+'%'}</td></tr>
+  <tr><td>证据</td><td>${d.tracks} 条轨道 / ${d.footprints} 个足迹</td></tr>
+  <tr><td>申报下界 / 缺口</td><td>${d.required_lower==null?'—':d.required_lower.toFixed(2)+' Mt'} / ${d.gap_mt==null?'—':d.gap_mt.toFixed(2)+' Mt'}</td></tr>
+  <tr><td>采样报价</td><td>${d.plots.recommended??'>400'} 块 · $${(d.plots.cost_usd??0).toLocaleString()}</td></tr>
+  <tr><td>损失排放（2019–2023）</td><td>${d.emissions.total_mt.toFixed(3)} Mt（95% ${d.emissions.lo.toFixed(3)}–${d.emissions.hi.toFixed(3)}），损失 ${d.emissions.loss_km2} km²</td></tr>
+  </table>
+  <p style="color:#64748b;font-size:12px">数据：GEDI L4A v3 / Sentinel-2 L2A / Hansen GFC-2023。区间为设计下限，假设残差二阶平稳、变程 ${d.assumption.vario[2]} km；不含地下与土壤碳。本报告不构成签发承诺。</p></html>`;
+  const blob=new Blob([html],{type:'text/html'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='碳证据核验报告.html'; a.click();
+};
+
+(async function init(){
+  const r=await fetch('/api/meta'); const d=await r.json();
+  state.meta=d.meta; state.grid=d.biomass;
+  state.bbox=d.default_bbox.slice();
+  document.getElementById('area').textContent=areaOf(state.bbox).toFixed(0);
+  resize();
+  await assess();
+})();
+</script>
+</body>
+</html>
