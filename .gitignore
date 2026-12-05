@@ -1,0 +1,17 @@
+# ===== 数据（体积大，需按 README 重新生成/下载，不入库）=====
+code/data/
+*.h5
+code/gedi_footprints.csv
+code/gedi_footprints_alltime.csv
+*.pkl
+
+# ===== 运行产物 / 临时文件 =====
+code/batch_progress.txt
+*.log
+*.err
+*.part
+
+# ===== Python 缓存 =====
+__pycache__/
+*.py[cod]
+.venv/
